@@ -1,0 +1,4 @@
+input/*.lib
+*.csv
+__pycache__/
+*.pyc
