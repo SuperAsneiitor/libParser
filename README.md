@@ -12,6 +12,7 @@
   - `sdf_cond`（若存在）
   - `cell_rise`
   - `cell_fall`
+  - `cell_avg = (cell_rise + cell_fall) / 2`
 - 按公式计算指定点插值（文档要求）：
 
 ```text
@@ -53,11 +54,11 @@ python lib_timing_parser.py ^
   --output .\timing_results.csv
 ```
 
-## 可选过滤参数
+## 可选过滤参数（支持多值）
 
-- `--filter-cell`：仅保留指定 cell
-- `--filter-from-pin`：仅保留指定 related pin
-- `--filter-to-pin`：仅保留指定输出 pin
+- `--filter-cell`：仅保留指定 cell，可逗号分隔多个（如 `CELL1,CELL2`）
+- `--filter-from-pin`：仅保留指定 related pin，可逗号分隔多个（如 `A1,A2`）
+- `--filter-to-pin`：仅保留指定输出 pin，可逗号分隔多个（如 `Y,ZN`）
 
 示例（精确到一条 arc）：
 
@@ -80,10 +81,14 @@ python lib_timing_parser.py ^
 - `sdf_cond`（不存在时为空）
 - `cell_rise`
 - `cell_fall`
+- `cell_avg`（逐行平均值，`(cell_rise + cell_fall)/2`）
+- `transition`（本次计算输入值）
+- `fanout_load`（本次计算输入值）
 
 ## 说明
 
 - 当输入 `transition` / `fanout_load` 超出索引范围时，当前实现按边界区间处理（夹到两端区间进行计算）。
+- 当前 CSV 表头不附带单位。
 - 示例 cell/arc 可通过以下参数设置：
   - `--example-cell`
   - `--example-from-pin`

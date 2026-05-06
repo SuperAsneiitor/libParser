@@ -205,11 +205,31 @@ def parse_lib_and_eval(lib_path: Path, transition: float, fanout_load: float) ->
     return results
 
 
-def write_csv(path: Path, data: List[ArcResult]) -> None:
+def write_csv(
+    path: Path,
+    data: List[ArcResult],
+    transition: float,
+    fanout_load: float,
+) -> None:
     with path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["cell", "related_pin", "to_pin", "sdf_cond", "cell_rise", "cell_fall"])
+        writer.writerow(
+            [
+                "cell",
+                "related_pin",
+                "to_pin",
+                "sdf_cond",
+                "cell_rise",
+                "cell_fall",
+                "cell_avg",
+                "transition",
+                "fanout_load",
+            ]
+        )
         for row in data:
+            cell_avg: Optional[float] = None
+            if row.cell_rise is not None and row.cell_fall is not None:
+                cell_avg = (row.cell_rise + row.cell_fall) / 2.0
             writer.writerow(
                 [
                     row.cell,
@@ -218,26 +238,39 @@ def write_csv(path: Path, data: List[ArcResult]) -> None:
                     row.sdf_cond,
                     "" if row.cell_rise is None else f"{row.cell_rise:.6f}",
                     "" if row.cell_fall is None else f"{row.cell_fall:.6f}",
+                    "" if cell_avg is None else f"{cell_avg:.6f}",
+                    f"{transition:.6f}",
+                    f"{fanout_load:.6f}",
                 ]
             )
 
 
 def filter_results(
     data: List[ArcResult],
-    cell: Optional[str],
-    from_pin: Optional[str],
-    to_pin: Optional[str],
+    cells: Optional[List[str]],
+    from_pins: Optional[List[str]],
+    to_pins: Optional[List[str]],
 ) -> List[ArcResult]:
     filtered: List[ArcResult] = []
+    cell_set = set(cells or [])
+    from_pin_set = set(from_pins or [])
+    to_pin_set = set(to_pins or [])
     for arc in data:
-        if cell and arc.cell != cell:
+        if cell_set and arc.cell not in cell_set:
             continue
-        if from_pin and arc.related_pin != from_pin:
+        if from_pin_set and arc.related_pin not in from_pin_set:
             continue
-        if to_pin and arc.to_pin != to_pin:
+        if to_pin_set and arc.to_pin not in to_pin_set:
             continue
         filtered.append(arc)
     return filtered
+
+
+def parse_multi_values(raw: Optional[str]) -> Optional[List[str]]:
+    if not raw:
+        return None
+    values = [x.strip() for x in raw.split(",") if x.strip()]
+    return values or None
 
 
 def main() -> None:
@@ -255,9 +288,18 @@ def main() -> None:
     )
     parser.add_argument("--example-from-pin", default="A1", help="Related/input pin for highlighted example")
     parser.add_argument("--example-to-pin", default="Y", help="Output pin for highlighted example")
-    parser.add_argument("--filter-cell", help="Only keep arcs in this cell")
-    parser.add_argument("--filter-from-pin", help="Only keep arcs with this related/input pin")
-    parser.add_argument("--filter-to-pin", help="Only keep arcs with this output pin")
+    parser.add_argument(
+        "--filter-cell",
+        help="Only keep arcs in these cells, comma-separated (e.g. CELL1,CELL2)",
+    )
+    parser.add_argument(
+        "--filter-from-pin",
+        help="Only keep arcs with these related/input pins, comma-separated (e.g. A1,A2)",
+    )
+    parser.add_argument(
+        "--filter-to-pin",
+        help="Only keep arcs with these output pins, comma-separated (e.g. Y,ZN)",
+    )
     args = parser.parse_args()
 
     if args.transition is None:
@@ -270,14 +312,21 @@ def main() -> None:
         raise FileNotFoundError(f"Lib file not found: {lib_path}")
 
     results = parse_lib_and_eval(lib_path, args.transition, args.fanout_load)
-    filtered_results = filter_results(
-        results, args.filter_cell, args.filter_from_pin, args.filter_to_pin
-    )
+    filter_cells = parse_multi_values(args.filter_cell)
+    filter_from_pins = parse_multi_values(args.filter_from_pin)
+    filter_to_pins = parse_multi_values(args.filter_to_pin)
+    filtered_results = filter_results(results, filter_cells, filter_from_pins, filter_to_pins)
     output_path = Path(args.output)
-    write_csv(output_path, filtered_results)
+    write_csv(
+        output_path,
+        filtered_results,
+        args.transition,
+        args.fanout_load,
+    )
 
     print(f"Parsed arcs: {len(results)}")
     print(f"Filtered arcs: {len(filtered_results)}")
+    print("Per-row average column exported: cell_avg=(cell_rise+cell_fall)/2")
     print(f"CSV written: {output_path.resolve()}")
 
     found_example = False
